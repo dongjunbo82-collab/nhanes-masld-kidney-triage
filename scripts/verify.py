@@ -23,8 +23,8 @@ for (p,x),period in zip(d.groupby('period'),['Earlier','Later']):
     for _,rule,h,n,u,v,s in rows('age'):
         z=k
         if rule=='Older':z=k[k.RIDAGEYR>=65]
-        if rule in ('CAP 274','Both changes'):z=k[k.LUXCAPM>=274]
-        r=(z.RIDAGEYR>=(66 if rule in ('Age >65','Both changes') else 65))&(z.fib4>=1.3)&(z.fib4<2)
+        if rule =='CAP 274':z=k[k.LUXCAPM>=274]
+        r=(z.RIDAGEYR>=65)&(z.fib4>=1.3)&(z.fib4<2)
         y=z.LUXSMED>=h
         w=z.analysis_weight
         assert n==f'{len(z)}/{y.sum()}'
@@ -107,10 +107,10 @@ for (p,x),period in zip(d.groupby('period'),['Earlier','Later']):
         check(aa,1000*np.average(change,weights=tmp.analysis_weight))
         check(dd,1000*np.average(change*tmp.lsm_ge8,weights=tmp.analysis_weight))
     for _,mode,n,band,selected,pos,aa,dd in rows('bandcheck'):
-        if mode in ['Joint','Scores']:continue
+        if mode =='Joint':continue
         tmp=pool.dropna(subset=['safe']) if mode=='Expanded' else b
         if mode=='CAP 274':tmp=tmp[tmp.LUXCAPM>=274]
-        flag=(tmp.RIDAGEYR>=(66 if mode=='Age >65' else 65))&(tmp.fib4>=1.3)&(tmp.fib4<2)
+        flag=(tmp.RIDAGEYR>=65)&(tmp.fib4>=1.3)&(tmp.fib4<2)
         keep=tmp.safe>=100
         lost=flag&~keep
         assert (len(tmp),flag.sum(),(flag&keep).sum())==(n,band,selected)

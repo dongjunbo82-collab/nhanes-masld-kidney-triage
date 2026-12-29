@@ -17,7 +17,7 @@ def run(name, *args):
     subprocess.run([executable, str(root / "scripts" / name), *args], cwd=root, check=True)
 
 for script in ("cohort.py", "measurements.py", "capacity.R", "phenotypes.R",
-               "transport.R", "sensitivity.R", "standardization.R"):
+               "sensitivity.R", "standardization.R"):
     run(script)
 if len(sys.argv) > 1:
     run("overlap.py", str(Path(sys.argv[1]).resolve()))

@@ -41,11 +41,12 @@ measure <- function(a,w,y) c(sensitivity=sum(w*y*a)/sum(w*y),assessment=sum(w*a)
 jk <- function(rd, fun) {
   w <- as.numeric(weights(rd, type='sampling')); rw <- weights(rd,type='analysis')
   full <- fun(w); reps <- sapply(seq_len(ncol(rw)),function(j)fun(rw[,j]))
+  stopifnot(all(is.finite(reps)))
   se <- sqrt(rowSums(sweep(reps,1,full,'-')^2 * rep(rd$rscales,each=length(full)))*rd$scale)
   data.frame(metric=names(full),estimate=as.numeric(full),se=se,
     ci_low=full-qt(.975,degf(rd))*se,ci_high=full+qt(.975,degf(rd))*se,design_df=degf(rd),row.names=NULL)
 }
-capacity <- list(); age <- list(); standardized <- list(); balance <- list(); diagnostics <- list(); extended <- list(); qa <- list()
+capacity <- list(); age <- list(); extended <- list(); qa <- list()
 for(p in names(designs)) {
   des <- designs[[p]]
   fullrd <- as.svrepdesign(des,type='bootstrap',replicates=1000,mse=TRUE)
@@ -53,17 +54,14 @@ for(p in names(designs)) {
     ds <- des[which(des$variables$base_masld==1 & des$variables$kidney_abnormal==g &
       complete.cases(des$variables[,c('fib4','safe','lsm_ge8')])),]
     x <- ds$variables; y <- x$lsm_ge8; rd <- fullrd[match(x$SEQN,fullrd$variables$SEQN),]
-    for(q in c(seq(.1,.9,.05),-1,-2)) {
+    for(q in seq(.1,.9,.05)) {
       f <- function(w) {
-        budget <- if(q == -1) weighted.mean(x$fib4>=1.3,w) else q
-        target <- if(q == -2) .8 else budget
-        constraint <- if(q == -2) y else rep(1,length(y))
-        a <- allocate(x$fib4,w,target,constraint); b <- allocate(x$safe,w,target,constraint)
+        a <- allocate(x$fib4,w,q); b <- allocate(x$safe,w,q)
         ma <- measure(a,w,y); mb <- measure(b,w,y)
         c(setNames(ma,paste0('FIB4_',names(ma))),setNames(mb,paste0('SAFE_',names(mb))),
           setNames(mb-ma,paste0('difference_',names(ma))))
       }
-      z <- jk(rd,f); z$period <- p;z$kidney <- g;z$scenario <- if(q == -1)'Fixed-FIB4 capacity' else if(q == -2)'80% sensitivity' else sprintf('Capacity %.0f%%',100*q)
+      z <- jk(rd,f); z$period <- p;z$kidney <- g;z$scenario <- sprintf('Capacity %.0f%%',100*q)
       z$capacity <- q;z$n <- nrow(x);z$events <- sum(y);capacity[[length(capacity)+1]] <- z
       if(q>0) {
         w <- weights(ds); a <- allocate(x$fib4,w,q);b <- allocate(x$safe,w,q)
@@ -96,35 +94,6 @@ for(p in names(designs)) {
     }
     qa[[length(qa)+1]] <- data.frame(period=p,kidney=g,primary_n=sum(des$variables$base_masld==1 & des$variables$kidney_abnormal==g,na.rm=T),extended_n=nrow(ex),paired_n=nrow(x))
   }
-  # Covariate-standardized, noncausal comparison in the overlap population.
-  ds <- des[which(des$variables$base_masld==1 & complete.cases(des$variables[,c('kidney_abnormal','RIDAGEYR','female','diabetes','BMXBMI','fib4','safe','lsm_ge8')])),]
-  x <- ds$variables;g <- x$kidney_abnormal;y <- x$lsm_ge8;rd <- fullrd[match(x$SEQN,fullrd$variables$SEQN),]
-  overlap <- function(w,details=FALSE) {
-    fit <- glm(g~RIDAGEYR+I(RIDAGEYR^2)+female+diabetes+BMXBMI,data=x,weights=w/mean(w),family=quasibinomial())
-    e <- fitted(fit); ww <- w*ifelse(g==1,1-e,e)
-    if(details) return(list(e=e,w=ww,fit=fit))
-    ans <- c()
-    for(j in 0:1) {
-      keep <- g==j;wj <- ww[keep];yj <- y[keep]
-      vals <- c(prevalence=weighted.mean(yj,wj))
-      for(nm in c('fixed','age','safe')) {
-        a <- switch(nm,fixed=x$fib4[keep]>=1.3,age=x$fib4_age_positive[keep],safe=x$safe[keep]>=0)
-        vals <- c(vals,setNames(measure(a,wj,yj),paste0(nm,'_',names(measure(a,wj,yj)))))
-      }
-      ans <- c(ans,setNames(vals,paste0('group',j,'_',names(vals))))
-    }
-    a <- ans[grepl('^group0_',names(ans))];b <- ans[grepl('^group1_',names(ans))]
-    c(ans,setNames(unname(b-a),sub('group0_','difference_',names(a))))
-  }
-  z <- jk(rd,overlap);z$period <- p;z$n <- nrow(x);standardized[[length(standardized)+1]] <- z
-  w <- weights(ds); zz <- overlap(w,TRUE)
-  for(v in c('RIDAGEYR','female','diabetes','BMXBMI')) {
-    value <- x[[v]];m <- sapply(0:1,function(j)weighted.mean(value[g==j],w[g==j]));
-    variance <- sapply(0:1,function(j)weighted.mean((value[g==j]-m[j+1])^2,w[g==j]))
-    mo <- sapply(0:1,function(j)weighted.mean(value[g==j],zz$w[g==j]))
-    balance[[length(balance)+1]] <- data.frame(period=p,variable=v,mean0=m[1],mean1=m[2],overlap0=mo[1],overlap1=mo[2],smd_before=(m[2]-m[1])/sqrt(mean(variance)),smd_after=(mo[2]-mo[1])/sqrt(mean(variance)))
-  }
-  for(j in 0:1) diagnostics[[length(diagnostics)+1]] <- data.frame(period=p,kidney=j,n=sum(g==j),events=sum(y[g==j]),propensity_min=min(zz$e[g==j]),propensity_max=max(zz$e[g==j]),effective_n=sum(zz$w[g==j])^2/sum(zz$w[g==j]^2),max_overlap_factor=max(if(j==1)1-zz$e[g==j] else zz$e[g==j]))
 }
-writeout(allrows(capacity),'capacity_matched_comparison');writeout(allrows(age),'age_reclassification');writeout(allrows(standardized),'overlap_standardized_comparison');writeout(allrows(balance),'overlap_balance');writeout(allrows(diagnostics),'overlap_diagnostics');writeout(allrows(extended),'treatment_inclusive_sensitivity');writeout(allrows(qa),'sample_counts')
+writeout(allrows(capacity),'capacity_matched_comparison');writeout(allrows(age),'age_reclassification');writeout(allrows(extended),'treatment_inclusive_sensitivity');writeout(allrows(qa),'sample_counts')
 

@@ -1,4 +1,4 @@
-# S26 and S28: conditional sensitivity scenarios and bounded interval checks
+# Eligibility and age coding: conditional sensitivity scenarios and bounded interval checks
 bounded=function(s,v){
  if(length(unique(v))<2)return('NE')
  s$variables$positive=as.numeric(v)
@@ -7,10 +7,10 @@ bounded=function(s,v){
 }
 for(i in 1:2){
  z=designs[[i]]
- for(mode in c('Primary','Expanded','Scores','Joint','CAP 274','Age >65')){
+ for(mode in c('Primary','Expanded','Joint','CAP 274')){
   u=z
   x=u$variables
-  if(mode %in% c('Scores','Joint')){
+  if(mode %in% c('Joint')){
    plus=5*(x$RIDAGEYR==80)
    x$fib4=x$fib4*(x$RIDAGEYR+plus)/pmax(1,x$RIDAGEYR)
    x$safe=x$safe+2.97*plus
@@ -20,7 +20,7 @@ for(i in 1:2){
    }
   }
   x$fix=as.numeric(x$fib4>=1.3)
-  x$adapt=as.numeric(x$fib4>=ifelse(x$RIDAGEYR>=if(mode=='Age >65')66 else 65,2,1.3))
+  x$adapt=as.numeric(x$fib4>=ifelse(x$RIDAGEYR>=65,2,1.3))
   u$variables=x
   g=if(mode=='Expanded')subset(u,vcte_reliable==1 & LUXCAPM>=248 & cmrf_any==1 & (is.na(masld_alcohol)|masld_alcohol==1) & no_active_viral==1) else subset(u,base_masld==1)
   if(mode=='CAP 274')g=subset(g,LUXCAPM>=274)
@@ -47,7 +47,7 @@ for(i in 1:2){
     }
     addrow('alcoholstd',mode,sum(K==1),sum(K==0),stat(g,V,1,FALSE),stat(g,L,1,FALSE))
   }
-  if(mode %in% c('Primary','Scores','Joint')){
+  if(mode %in% c('Primary','Joint')){
    for(rule in c('Older','Adapted','SAFE 0','SAFE 100','Sequential')){
     s=switch(rule,Older=old,Adapted=k,b)
     x=s$variables

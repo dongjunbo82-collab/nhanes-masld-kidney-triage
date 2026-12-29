@@ -24,22 +24,22 @@ d['urine_negative_prediction']=(d.urine_albumin_old_scale<0).astype(int)
 # classification, never treated as quantitatively measured negative albumin.
 d['uacr_old_scale']=100*d.urine_albumin_old_scale.clip(lower=0)/d.URXUCR
 scenarios=[]
-for scenario in ['Native','Urine coordinated','ALT coordinated','Joint coordinated']:
+for scenario in ['Native','Urine coordinated','Joint coordinated']:
     for period in d.period.unique():
         x=d[d.period==period].copy()
         if period==d.period.unique()[1]:
             if scenario in ['Urine coordinated','Joint coordinated']:x['URDACT']=x.uacr_old_scale
-            if scenario in ['ALT coordinated','Joint coordinated']:x['LBXSATSI']=-1.529+1.035*x.LBXSATSI
+            if scenario in ['Joint coordinated']:x['LBXSATSI']=-1.529+1.035*x.LBXSATSI
             if scenario=='Joint coordinated':x['LBXSTR']=-.8463+.9879*x.LBXSTR
         x=prep.derive_common(x,period,'WTMECPRP' if period==d.period.unique()[0] else 'WTPH2YR')
         x['scenario']=scenario;scenarios.append(x)
 allx=pd.concat(scenarios,ignore_index=True)
 allx.to_csv(out/'measurement_scenarios.csv',index=False)
 native=allx[allx.scenario=='Native'].set_index('SEQN')
-for col in ['fib4','safe','nfs','apri','egfr_2021','kidney_abnormal','base_masld']:
+for col in ['fib4','safe','egfr_2021','kidney_abnormal','base_masld']:
     assert np.allclose(native.loc[d.SEQN,col],d[col],equal_nan=True),col
 trans=[]
-for scenario in ['Urine coordinated','ALT coordinated','Joint coordinated']:
+for scenario in ['Urine coordinated','Joint coordinated']:
     x=allx[(allx.scenario==scenario)&(allx.period==d.period.unique()[1])].set_index('SEQN')
     a=d[(d.period==d.period.unique()[1])&(d.base_masld==1)].set_index('SEQN')
     for old in [0,1,'Unknown']:

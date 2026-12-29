@@ -40,18 +40,6 @@ for(p in names(designs)) {
     z<-binary_estimate(cd,'lsm_ge8','LSM >=8 prevalence',p,v)
     if(z$estimate %in% c(0,1)) z[,c('se','ci_low','ci_high')]<-NA_real_
     phenotype_metrics[[length(phenotype_metrics)+1]]<-cbind(z,metric='Prevalence',strategy='All participants')
-    # Incomplete-other-marker cells are counted but not used for strategy comparisons.
-    if(v=='kidney_other_marker_missing')next
-    for(s in c('FIB-4 fixed >=1.3','FIB-4 age-adjusted','SAFE >=0')) {
-      z<-strategy_metrics(cd,strategies[[s]],'lsm_ge8',s,'LSM >=8 kPa',p,v)
-      z<-z[z$metric %in% c('Sensitivity','Secondary-assessment rate','Missed cases per 1000'),]
-      # A boundary proportion has no empirical Taylor variance; do not imply
-      # certainty with a degenerate 100%-100% interval in these sparse cells.
-      boundary<-z$metric %in% c('Sensitivity','Secondary-assessment rate') & z$estimate %in% c(0,1)
-      z[boundary,c('se','ci_low','ci_high')]<-NA_real_
-      # Align with the prevalence output; keep score-specific denominators explicit.
-      phenotype_metrics[[length(phenotype_metrics)+1]]<-z[,c('period','subgroup','outcome','n','events','estimate','se','ci_low','ci_high','design_df','metric','strategy')]
-    }
   }
 }
 dist<-do.call(rbind,event_dist)

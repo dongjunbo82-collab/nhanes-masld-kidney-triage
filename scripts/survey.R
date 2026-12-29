@@ -202,99 +202,13 @@ strategy_metrics <- function(design, strategy_var, outcome_var, strategy_label,
            "screen_positive", "estimate", "se", "ci_low", "ci_high", "design_df")]
 }
 
-strategy_subgroup_interaction <- function(design, reference_var, alternative_var,
-                                          outcome_var, alternative_label,
-                                          outcome_label, period) {
-  keep <- design$variables$base_masld == 1 &
-    !is.na(design$variables$kidney_abnormal) &
-    !is.na(design$variables[[reference_var]]) &
-    !is.na(design$variables[[alternative_var]]) &
-    !is.na(design$variables[[outcome_var]])
-  ds <- design[which(keep %in% TRUE), ]
-  y <- as.integer(ds$variables[[outcome_var]])
-  ref <- as.integer(ds$variables[[reference_var]])
-  alt <- as.integer(ds$variables[[alternative_var]])
-  ds$variables$kidney_group <- as.numeric(ds$variables$kidney_abnormal == 1)
-  ds$variables$screen_diff <- alt - ref
-  ds$variables$missed_diff <- y * (ref - alt)
-
-  fit_row <- function(dsub, variable, metric, scale = 1) {
-    model <- svyglm(as.formula(paste0(variable, " ~ kidney_group")), design = dsub)
-    beta <- as.numeric(coef(model)["kidney_group"]) * scale
-    se <- as.numeric(SE(model)["kidney_group"]) * scale
-    df <- max(1, degf(dsub)); cr <- qt(0.975, df)
-    means <- sapply(0:1, function(k) {
-      dk <- subset(dsub, kidney_group == k)
-      as.numeric(coef(svymean(as.formula(paste0("~", variable)), dk))[1]) * scale
-    })
-    data.frame(
-      period = period, outcome = outcome_label,
-      reference = "FIB-4 fixed >=1.3", alternative = alternative_label,
-      metric = metric, no_kidney_difference = means[1], kidney_difference = means[2],
-      interaction_difference = beta, se = se,
-      ci_low = beta - cr * se, ci_high = beta + cr * se,
-      p_value = 2 * pt(abs(beta / se), df = df, lower.tail = FALSE),
-      design_df = df, stringsAsFactors = FALSE
-    )
-  }
-
-  positive_ds <- ds[y == 1, ]
-  positive_ds$variables$sensitivity_diff <- alt[y == 1] - ref[y == 1]
-  rbind(
-    fit_row(ds, "screen_diff", "Secondary-assessment rate difference"),
-    fit_row(ds, "missed_diff", "LSM-positive adults not referred per 1000 difference", 1000),
-    fit_row(positive_ds, "sensitivity_diff", "Sensitivity difference")
-  )
-}
-
-auc_subgroup_comparison <- function(design, score_var, outcome_var, score_label,
-                                    outcome_label, period, reference_score = NULL) {
-  needed <- c(score_var, outcome_var, "kidney_abnormal", "base_masld")
-  if (!is.null(reference_score)) needed <- c(needed, reference_score)
-  keep <- design$variables$base_masld == 1 & complete.cases(design$variables[, needed, drop = FALSE])
-  ds <- design[which(keep %in% TRUE), ]
-  group_results <- list(); group_if <- list()
-  total_w <- sum(weights(ds, type = "sampling"))
-  for (k in 0:1) {
-    idx <- ds$variables$kidney_abnormal == k
-    gd <- ds[idx, ]
-    alt <- auc_components(gd, score_var, outcome_var)
-    phi <- alt$phi
-    estimate <- alt$auc
-    if (!is.null(reference_score)) {
-      ref <- auc_components(gd, reference_score, outcome_var)
-      phi <- alt$phi - ref$phi
-      estimate <- alt$auc - ref$auc
-    }
-    pg <- sum(weights(gd, type = "sampling")) / total_w
-    full_if <- numeric(nrow(ds$variables)); full_if[idx] <- phi / pg
-    group_results[[as.character(k)]] <- estimate
-    group_if[[as.character(k)]] <- full_if
-  }
-  ds$variables$auc_group_difference_if <- group_if[["1"]] - group_if[["0"]]
-  se <- as.numeric(SE(svymean(~auc_group_difference_if, ds))[1])
-  difference <- group_results[["1"]] - group_results[["0"]]
-  df <- max(1, degf(ds)); cr <- qt(0.975, df)
-  data.frame(
-    period = period, outcome = outcome_label, score = score_label,
-    estimand = if (is.null(reference_score)) "AUC" else "AUC difference versus FIB-4",
-    no_kidney_estimate = group_results[["0"]], kidney_estimate = group_results[["1"]],
-    kidney_minus_no_kidney = difference, se = se,
-    ci_low = difference - cr * se, ci_high = difference + cr * se,
-    p_value = 2 * pt(abs(difference / se), df = df, lower.tail = FALSE),
-    n = nrow(ds$variables), design_df = df, stringsAsFactors = FALSE
-  )
-}
 
 strategies <- c(
   "FIB-4 fixed >=1.3" = "fib4_fixed_positive",
   "FIB-4 age-adjusted" = "fib4_age_positive",
-  "SAFE >=0" = "safe_positive",
-  "NFS fixed >=-1.455" = "nfs_fixed_positive",
-  "NFS age-adjusted" = "nfs_age_positive",
-  "APRI >=0.5" = "apri_positive"
+  "SAFE >=0" = "safe_positive"
 )
-scores <- c("FIB-4" = "fib4", "SAFE" = "safe", "NFS" = "nfs", "APRI" = "apri")
+scores <- c("FIB-4" = "fib4", "SAFE" = "safe")
 outcomes <- c("LSM >=8 kPa" = "lsm_ge8", "LSM >=12 kPa" = "lsm_ge12")
 groups <- c("MASLD + kidney abnormality" = 1, "MASLD without kidney abnormality" = 0)
 
@@ -321,13 +235,13 @@ for (period in names(designs)) {
         auc_rows[[length(auc_rows) + 1]] <- a[, c("period", "subgroup", "outcome", "score",
                                                   "n", "events", "auc", "se", "ci_low", "ci_high", "design_df")]
       }
-      for (score_label in c("SAFE", "NFS", "APRI")) {
+      for (score_label in c("SAFE")) {
         paired_auc_rows[[length(paired_auc_rows) + 1]] <- paired_auc_comparison(
           gd, "fib4", scores[[score_label]], ov, "FIB-4", score_label,
           outcome_label, period, group_label
         )
       }
-      for (strategy_label in c("FIB-4 age-adjusted", "SAFE >=0", "NFS age-adjusted")) {
+      for (strategy_label in c("FIB-4 age-adjusted", "SAFE >=0")) {
         paired_strategy_rows[[length(paired_strategy_rows) + 1]] <- paired_strategy_comparison(
           gd, "fib4_fixed_positive", strategies[[strategy_label]], ov,
           "FIB-4 fixed >=1.3", strategy_label, outcome_label, period, group_label
@@ -397,7 +311,7 @@ weighted_quantile <- function(x, w, probs = c(0.25, 0.5, 0.75)) {
 quantile_rows <- list()
 for (period in names(designs)) {
   gd <- subset(designs[[period]], base_masld == 1 & kidney_abnormal == 1)
-  for (v in c("URDACT", "fib4", "safe", "nfs", "apri")) {
+  for (v in c("URDACT", "fib4", "safe")) {
     q <- weighted_quantile(gd$variables[[v]], as.numeric(weights(gd, type = "sampling")))
     quantile_rows[[length(quantile_rows) + 1]] <- data.frame(
       period = period, subgroup = "MASLD + kidney abnormality", variable = v,
@@ -407,41 +321,6 @@ for (period in names(designs)) {
   }
 }
 write.csv(do.call(rbind, quantile_rows), file.path(outdir, "weighted_baseline_quantiles.csv"), row.names = FALSE)
-
-# Effect modification by kidney-abnormality status for strategy changes relative to fixed FIB-4.
-interaction_rows <- list()
-for (period in names(designs)) {
-  for (outcome_label in names(outcomes)) {
-    for (strategy_label in c("FIB-4 age-adjusted", "SAFE >=0", "NFS age-adjusted")) {
-      interaction_rows[[length(interaction_rows) + 1]] <- strategy_subgroup_interaction(
-        designs[[period]], "fib4_fixed_positive", strategies[[strategy_label]],
-        outcomes[[outcome_label]], strategy_label, outcome_label, period
-      )
-    }
-  }
-}
-strategy_interactions <- do.call(rbind, interaction_rows)
-write.csv(strategy_interactions, file.path(outdir, "kidney_strategy_interactions.csv"), row.names = FALSE)
-
-auc_subgroup_rows <- list()
-for (period in names(designs)) {
-  for (outcome_label in names(outcomes)) {
-    for (score_label in names(scores)) {
-      auc_subgroup_rows[[length(auc_subgroup_rows) + 1]] <- auc_subgroup_comparison(
-        designs[[period]], scores[[score_label]], outcomes[[outcome_label]],
-        score_label, outcome_label, period
-      )
-    }
-    for (score_label in c("SAFE", "NFS", "APRI")) {
-      auc_subgroup_rows[[length(auc_subgroup_rows) + 1]] <- auc_subgroup_comparison(
-        designs[[period]], scores[[score_label]], outcomes[[outcome_label]],
-        score_label, outcome_label, period, reference_score = "fib4"
-      )
-    }
-  }
-}
-auc_subgroup <- do.call(rbind, auc_subgroup_rows)
-write.csv(auc_subgroup, file.path(outdir, "kidney_auc_subgroup_comparisons.csv"), row.names = FALSE)
 
 # Age-stratified operating characteristics for the two FIB-4 policies.
 age_rows <- list()
@@ -476,57 +355,11 @@ temporal$p_value_difference <- 2 * pt(abs(temporal$difference_post_minus_pre / t
                                      df = pmax(1, temporal$df_difference), lower.tail = FALSE)
 write.csv(temporal, file.path(outdir, "temporal_validation_differences.csv"), row.names = FALSE)
 
-temporal_auc <- merge(
-  aucs[aucs$period == "2017-March 2020", ],
-  aucs[aucs$period == "August 2021-August 2023", ],
-  by = c("subgroup", "outcome", "score"), suffixes = c("_pre", "_post")
-)
-temporal_auc$difference_post_minus_pre <- temporal_auc$auc_post - temporal_auc$auc_pre
-temporal_auc$se_difference <- sqrt(temporal_auc$se_pre^2 + temporal_auc$se_post^2)
-temporal_auc$df_difference <- welch_df(temporal_auc$se_pre, temporal_auc$se_post,
-                                      temporal_auc$design_df_pre, temporal_auc$design_df_post)
-temporal_auc$critical_value <- qt(0.975, pmax(1, temporal_auc$df_difference))
-temporal_auc$ci_low_difference <- temporal_auc$difference_post_minus_pre - temporal_auc$critical_value * temporal_auc$se_difference
-temporal_auc$ci_high_difference <- temporal_auc$difference_post_minus_pre + temporal_auc$critical_value * temporal_auc$se_difference
-temporal_auc$p_value_difference <- 2 * pt(abs(temporal_auc$difference_post_minus_pre / temporal_auc$se_difference),
-                                         df = pmax(1, temporal_auc$df_difference), lower.tail = FALSE)
-write.csv(temporal_auc, file.path(outdir, "temporal_auc_differences.csv"), row.names = FALSE)
-
-# Later-minus-earlier differences in characteristics among LSM>=8-kPa participants.
-event_pre <- event_characteristics[event_characteristics$period == "2017-March 2020", ]
-event_post <- event_characteristics[event_characteristics$period == "August 2021-August 2023", ]
-event_temporal <- merge(event_pre, event_post, by = "variable", suffixes = c("_pre", "_post"))
-event_temporal$difference_post_minus_pre <- event_temporal$estimate_post - event_temporal$estimate_pre
-event_temporal$se_difference <- sqrt(event_temporal$se_pre^2 + event_temporal$se_post^2)
-event_temporal$df_difference <- welch_df(event_temporal$se_pre, event_temporal$se_post,
-                                        event_temporal$design_df_pre, event_temporal$design_df_post)
-event_temporal$critical_value <- qt(0.975, pmax(1, event_temporal$df_difference))
-event_temporal$ci_low_difference <- event_temporal$difference_post_minus_pre - event_temporal$critical_value * event_temporal$se_difference
-event_temporal$ci_high_difference <- event_temporal$difference_post_minus_pre + event_temporal$critical_value * event_temporal$se_difference
-event_temporal$p_value_difference <- 2 * pt(abs(event_temporal$difference_post_minus_pre / event_temporal$se_difference),
-                                           df = pmax(1, event_temporal$df_difference), lower.tail = FALSE)
-write.csv(event_temporal, file.path(outdir, "lsm8_event_temporal_differences.csv"), row.names = FALSE)
-
-# Workload/missed-case trade-off against the conventional fixed FIB-4 strategy.
-trade_metrics <- metrics[metrics$metric %in% c("Secondary assessments per 1000", "Missed cases per 1000"), ]
-reference <- trade_metrics[trade_metrics$strategy == "FIB-4 fixed >=1.3", ]
-alternatives <- trade_metrics[trade_metrics$strategy != "FIB-4 fixed >=1.3", ]
-tradeoff <- merge(alternatives, reference,
-                  by = c("period", "subgroup", "outcome", "metric"),
-                  suffixes = c("_alternative", "_reference"))
-tradeoff$difference_vs_fixed_fib4 <- tradeoff$estimate_alternative - tradeoff$estimate_reference
-tradeoff$se_difference_conservative <- sqrt(tradeoff$se_alternative^2 + tradeoff$se_reference^2)
-tradeoff$ci_low_difference <- tradeoff$difference_vs_fixed_fib4 - 1.96 * tradeoff$se_difference_conservative
-tradeoff$ci_high_difference <- tradeoff$difference_vs_fixed_fib4 + 1.96 * tradeoff$se_difference_conservative
-write.csv(tradeoff, file.path(outdir, "clinical_tradeoffs.csv"), row.names = FALSE)
 
 # Sensitivity analyses in the kidney-abnormality subgroup.
 sensitivity_specs <- list(
   "Primary CAP>=248; strict kidney classification" = quote(base_masld == 1 & kidney_abnormal == 1),
   "CAP>=274" = quote(vcte_reliable == 1 & masld_274 == 1 & kidney_abnormal == 1),
-  "CAP>=285" = quote(vcte_reliable == 1 & masld_285 == 1 & kidney_abnormal == 1),
-  "Relaxed kidney classification" = quote(base_masld == 1 & kidney_abnormal_relaxed == 1),
-  "UACR method-bridge classification" = quote(base_masld == 1 & kidney_abnormal_uacr_bridge == 1),
   "eGFR<60 component" = quote(base_masld == 1 & egfr_2021 < 60),
   "UACR>=30 component" = quote(base_masld == 1 & URDACT >= 30),
   "Exclude self-reported CHF" = quote(base_masld == 1 & kidney_abnormal == 1 & self_reported_chf == 0)

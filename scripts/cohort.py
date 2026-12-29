@@ -93,7 +93,7 @@ def derive_common(d: pd.DataFrame, period: str, weight_name: str) -> pd.DataFram
         ((out.active_hbv == 0) & (out.active_hcv == 0)).astype(int), np.nan,
     )
 
-    for cap in (248, 274, 285):
+    for cap in (248, 274):
         out[f"steatosis_{cap}"] = np.where(out.LUXCAPM.notna(), (out.LUXCAPM >= cap).astype(int), np.nan)
         out[f"masld_{cap}"] = (
             (out[f"steatosis_{cap}"] == 1)
@@ -118,17 +118,6 @@ def derive_common(d: pd.DataFrame, period: str, weight_name: str) -> pd.DataFram
     both_measured = out.egfr_2021.notna() & out.URDACT.notna()
     out["kidney_abnormal"] = np.where(
         either_abnormal, 1, np.where(both_measured, 0, np.nan)
-    )
-    # Relaxed definition is retained as a sensitivity analysis only.
-    any_measured = out.egfr_2021.notna() | out.URDACT.notna()
-    out["kidney_abnormal_relaxed"] = np.where(any_measured, either_abnormal.astype(int), np.nan)
-    # The 2021-2023 urine albumin method read approximately 6.2% higher than
-    # the earlier method. A threshold of 31.86 mg/g is therefore used as a
-    # conservative cross-period bridging sensitivity analysis.
-    bridge_acr_threshold = 31.86 if period == "August 2021-August 2023" else 30.0
-    bridge_abnormal = egfr_abnormal | (out.URDACT >= bridge_acr_threshold)
-    out["kidney_abnormal_uacr_bridge"] = np.where(
-        bridge_abnormal, 1, np.where(both_measured, 0, np.nan)
     )
     out["kidney_egfr_only"] = (egfr_abnormal & out.URDACT.notna() & ~acr_abnormal).astype(int)
     out["kidney_acr_only"] = (acr_abnormal & out.egfr_2021.notna() & ~egfr_abnormal).astype(int)
@@ -172,31 +161,6 @@ def derive_common(d: pd.DataFrame, period: str, weight_name: str) -> pd.DataFram
     )
     out["safe_positive"] = np.where(out.safe.notna(), (out.safe >= 0).astype(int), np.nan)
     out["safe_high"] = np.where(out.safe.notna(), (out.safe >= 100).astype(int), np.nan)
-
-    valid_nfs = (
-        out.BMXBMI.notna() & out.LBXSAL.notna() & (out.LBXSATSI > 0)
-        & (out.LBXSASSI > 0) & (out.LBXPLTSI > 0)
-    )
-    out["nfs"] = np.where(
-        valid_nfs,
-        -1.675 + 0.037 * out.RIDAGEYR + 0.094 * out.BMXBMI
-        + 1.13 * out.cmrf_dysglycemia + 0.99 * out.LBXSASSI / out.LBXSATSI
-        - 0.013 * out.LBXPLTSI - 0.66 * out.LBXSAL,
-        np.nan,
-    )
-    out["nfs_fixed_positive"] = np.where(out.nfs.notna(), (out.nfs >= -1.455).astype(int), np.nan)
-    out["nfs_age_positive"] = np.where(
-        out.nfs.notna(),
-        np.where(out.RIDAGEYR >= 65, out.nfs >= 0.12, out.nfs >= -1.455).astype(int),
-        np.nan,
-    )
-
-    out["apri"] = np.where(
-        (out.LBXSASSI > 0) & (out.LBXPLTSI > 0),
-        100 * (out.LBXSASSI / 40) / out.LBXPLTSI,
-        np.nan,
-    )
-    out["apri_positive"] = np.where(out.apri.notna(), (out.apri >= 0.5).astype(int), np.nan)
 
     out["age65"] = (out.RIDAGEYR >= 65).astype(int)
     out["sex"] = out.RIAGENDR.map({1: "Male", 2: "Female"})
@@ -320,9 +284,6 @@ def main() -> None:
             "FIB4_fixed": ">=1.3",
             "FIB4_age_adjusted": ">=1.3 if age <65; >=2.0 if age >=65",
             "SAFE": ">=0",
-            "NFS_fixed": ">=-1.455",
-            "NFS_age_adjusted": ">=-1.455 if age <65; >=0.12 if age >=65",
-            "APRI": ">=0.5 using AST ULN 40 U/L",
         },
     }
     (OUT / "definitions.json").write_text(json.dumps(definitions, indent=2), encoding="utf-8")

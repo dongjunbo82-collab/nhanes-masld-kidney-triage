@@ -43,10 +43,10 @@ for(i in 1:2){
     add('prior',v,nrow(x),sum(x$lsm_ge8),stat(s,change,1000,FALSE),stat(s,change*x$lsm_ge8,1000,FALSE))
   }
   }
-  for(rule in c('All','Older','Age >65','CAP 274','Both changes')){
-    s <- switch(rule,Older=subset(k,age65==1),'CAP 274'=subset(k,LUXCAPM>=274),'Both changes'=subset(k,LUXCAPM>=274),k)
+  for(rule in c('All','Older','CAP 274')){
+    s <- switch(rule,Older=subset(k,age65==1),'CAP 274'=subset(k,LUXCAPM>=274),k)
     x <- s$variables
-    change <- x$fixed-if(rule %in% c('Age >65','Both changes')) x$strict else x$alt
+    change <- x$fixed-x$alt
     for(h in if(rule %in% c('All','Older')) c(8,10,12) else 8){
       y <- x$LUXSMED>=h
       add('age',rule,h,paste(nrow(x),sum(y),sep='/'),stat(s,change,1000,FALSE),stat(s,change*y,1000,FALSE),stat(s[y,],-change[y],100,FALSE))
