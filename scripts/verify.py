@@ -19,7 +19,12 @@ for (p,x),period in zip(d.groupby('period'),['Earlier','Later']):
     band=(z.RIDAGEYR>=65)&(z.fib4>=1.3)&(z.fib4<2)
     hit=band&(z.LUXSMED>=8)
     loss=1000*z.analysis_weight[hit&(z.safe<100)].sum()/z.analysis_weight.sum()
-    assert (len(z),band.sum(),hit.sum(),(hit&(z.safe>=100)).sum(),round(loss,1))==((483,94,20,20,0.) if period=='Earlier' else (274,70,14,8,19.))
+    assert (len(z),band.sum(),hit.sum(),(hit&(z.safe>=100)).sum(),round(loss,1))==((702,143,32,29,3.6) if period=='Earlier' else (371,95,21,12,20.4))
+    zeros = x.ALQ121.eq(0)
+    assert zeros.sum() == (1638 if period=='Earlier' else 836)
+    assert x.loc[zeros, 'alcohol_g_day'].eq(0).all()
+    assert x.analysis_weight.eq(0).sum() == (1260 if period=='Earlier' else 449)
+    assert (x.loc[x.analysis_universe==1,'analysis_weight']>0).all()
     for _,rule,h,n,u,v,s in rows('age'):
         z=k
         if rule=='Older':z=k[k.RIDAGEYR>=65]
@@ -42,7 +47,7 @@ for (p,x),period in zip(d.groupby('period'),['Earlier','Later']):
         t=pd.read_csv(out/'aohep_members.csv').query('period==@p')
         assert x.SEQN.is_unique and t.SEQN.is_unique
         overlap=[len(set(v.SEQN)&set(t.SEQN)) for v in (a,k,b)]
-        assert [len(t),*overlap]==([2785,2054,386,382] if period=='Earlier' else [1757,1238,216,215])
+        assert [len(t),*overlap]==([2785,2648,556,550] if period=="Earlier" else [1757,1511,287,286])
         prior=x[x.SEQN.isin(t.SEQN)&x.kidney_abnormal.eq(1)]
         for _,rule,n,events,u,v in rows('prior'):
             z=prior if rule=='Age >65' else prior.dropna(subset=['safe'])

@@ -11,7 +11,7 @@ out=ROOT/'outputs/sensitivity';out.mkdir(exist_ok=True)
 d=pd.read_csv(ROOT/'data/processed/masld_kidney.csv')
 parts=[]
 for period,folder,name in [(d.period.unique()[0],'raw_2017_2020','P_ALB_CR'),(d.period.unique()[1],'raw','ALB_CR_L')]:
-    u=pd.read_sas(ROOT/f'data/{folder}/{name}.xpt',format='xport')
+    u=prep.read_xpt(ROOT/'data'/folder,name,['SEQN','URXUMA','URXUCR','URDUMALC'])
     x=d[d.period==period].merge(u[['SEQN','URXUMA','URXUCR','URDUMALC']],on='SEQN',how='left',validate='one_to_one')
     parts.append(x)
 d=pd.concat(parts,ignore_index=True)

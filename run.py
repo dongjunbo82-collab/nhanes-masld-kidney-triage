@@ -16,7 +16,7 @@ def run(name, *args):
     print("Running", name, flush=True)
     subprocess.run([executable, str(root / "scripts" / name), *args], cwd=root, check=True)
 
-for script in ("cohort.py", "measurements.py", "capacity.R", "phenotypes.R",
+for script in ("cohort.py", "measurements.py", "validate_xpt.R", "capacity.R", "phenotypes.R",
                "sensitivity.R", "standardization.R"):
     run(script)
 if len(sys.argv) > 1:

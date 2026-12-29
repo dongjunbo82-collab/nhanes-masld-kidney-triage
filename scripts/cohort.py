@@ -22,6 +22,10 @@ def read_xpt(folder: Path, name: str, columns: list[str]) -> pd.DataFrame:
     if not path.exists():
         raise FileNotFoundError(path)
     data = pd.read_sas(path, format="xport")
+    # Some XPORT readers decode an all-zero IBM floating-point field as
+    # 2**-260. Restore this exact representation for NHANES numeric fields.
+    for column in data.select_dtypes(include="number"):
+        data.loc[data[column].eq(2.0**-260), column] = 0
     missing = sorted(set(columns) - set(data.columns))
     if missing:
         raise KeyError(f"{name}: missing columns {missing}")
@@ -254,7 +258,7 @@ def main() -> None:
             "period": period,
             "all_participants": int(len(g)),
             "adult_positive_weight": int(((g.adult20 == 1) & (g.analysis_weight > 0)).sum()),
-            "reliable_vcte": int(((g.adult20 == 1) & (g.vcte_reliable == 1)).sum()),
+            "reliable_vcte": int(((g.analysis_universe == 1) & (g.vcte_reliable == 1)).sum()),
             "masld_cap248": int(base.sum()),
             "masld_kidney_abnormal": int(kd.sum()),
             "masld_no_kidney_abnormal": int(kn.sum()),
