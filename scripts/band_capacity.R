@@ -46,3 +46,14 @@ results <- lapply(unique(as.character(d$period)), function(p) {
              lower=ci[1], upper=ci[2], df=df, replicates=length(r))
 })
 write.csv(do.call(rbind, results), file.path(outdir, "band_capacity.csv"), row.names=FALSE)
+
+# Paired point estimates in adults aged 35 years or older
+eligible <- subset(d, analysis_universe == 1 & base_masld == 1 & kidney_abnormal == 1 &
+                   RIDAGEYR >= 35 & !is.na(safe) & !is.na(fib4))
+age35 <- lapply(split(eligible, eligible$period), function(x) {
+  change <- as.numeric(x$safe >= 0) - as.numeric(x$fib4 >= 1.3)
+  data.frame(period=x$period[1], n=nrow(x),
+             assessments=1000*weighted.mean(change, x$analysis_weight),
+             detections=1000*weighted.mean(change*x$lsm_ge8, x$analysis_weight))
+})
+write.csv(do.call(rbind, age35), file.path(outdir, "paired_age35.csv"), row.names=FALSE)
