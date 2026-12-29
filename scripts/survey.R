@@ -58,6 +58,8 @@ contrast_row <- function(cells, expression, metric, ds, scale = 1) {
   if (metric %in% probability_metrics) { low <- clamp01(low); high <- clamp01(high) }
   if (metric %in% per1000_metrics) { low <- pmax(0, low); high <- pmin(1000, high) }
   if (metric == "Assessments per detected case") low <- pmax(0, low)
+  # A boundary with no observed variation cannot support a zero-width CI.
+  if (!is.finite(se) || se < 1e-12 || isTRUE(low == high)) low <- high <- NA_real_
   data.frame(metric = metric, estimate = value, se = se,
              ci_low = low, ci_high = high,
              stringsAsFactors = FALSE)

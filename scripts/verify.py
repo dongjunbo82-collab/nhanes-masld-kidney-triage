@@ -123,3 +123,21 @@ for (p,x),period in zip(d.groupby('period'),['Earlier','Later']):
         check(aa,-1000*np.average(lost,weights=tmp.analysis_weight))
         check(dd,-1000*np.average(lost*tmp.lsm_ge8,weights=tmp.analysis_weight))
 print('PASS: strategy and sensitivity point estimates including age and alcohol scenarios')
+
+for path in Path("outputs").rglob("*.csv"):
+    if not {"ci_low","ci_high"}.issubset(pd.read_csv(path,nrows=0).columns):
+        continue
+    data=pd.read_csv(path)
+    assert data.ci_low.isna().equals(data.ci_high.isna()), path
+    valid=data.ci_low.notna()
+    assert (data.ci_low[valid]<data.ci_high[valid]).all(), path
+    if "se" in data:
+        assert not (valid & (data.se < 1e-12)).any(), path
+a=pd.read_csv("outputs/masld_kidney/sensitivity_analysis.csv")
+a=a[(a.period.str.startswith("August")) & (a.subgroup=="eGFR<60 component") &
+    (a.outcome=="LSM >=8 kPa") & (a.strategy=="SAFE >=0")]
+for metric,expected in [("Sensitivity",1),("Missed cases per 1000",0)]:
+    row=a[a.metric==metric]
+    assert len(row)==1 and row.n.iloc[0]==184 and row.events.iloc[0]==32
+    assert np.isclose(row.estimate.iloc[0],expected) and row.ci_low.isna().all()
+print("PASS: numeric confidence intervals and observed boundary estimates")

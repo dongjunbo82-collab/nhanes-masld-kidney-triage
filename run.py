@@ -23,4 +23,5 @@ if len(sys.argv) > 1:
     run("overlap.py", str(Path(sys.argv[1]).resolve()))
 run("paired.R")
 run("band_capacity.R")
+run("intervals.py")
 run("verify.py")
